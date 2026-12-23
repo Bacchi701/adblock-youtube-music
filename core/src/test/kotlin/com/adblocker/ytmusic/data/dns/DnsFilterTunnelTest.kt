@@ -9,9 +9,24 @@ import com.adblocker.ytmusic.domain.repository.BlocklistRepository
 import com.adblocker.ytmusic.domain.usecase.EvaluateDomainUseCase
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.InputStream
+import java.io.OutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,8 +66,7 @@ class DnsFilterTunnelTest {
             tunInput = ByteArrayInputStream(queryPacket("googleads.g.doubleclick.net")),
             tunOutput = output,
             evaluateDomain = useCase(setOf("doubleclick.net")),
-            upstreamDns = InetAddress.getByName("127.0.0.1"),
-            protectSocket = { true },
+            upstream = { null },
             onStats = { lastStats = it },
         ).run()
 
@@ -84,9 +98,8 @@ class DnsFilterTunnelTest {
             tunInput = ByteArrayInputStream(queryPacket("music.youtube.com")),
             tunOutput = output,
             evaluateDomain = useCase(setOf("doubleclick.net")),
-            upstreamDns = InetAddress.getByName("127.0.0.1"),
-            // Evita salir a la red durante la prueba: el reenvio se aborta.
-            protectSocket = { false },
+            // Evita salir a la red durante la prueba: sin red, el reenvio se aborta.
+            upstream = { null },
             onStats = { lastStats = it },
         ).run()
 
@@ -105,8 +118,7 @@ class DnsFilterTunnelTest {
             tunInput = ByteArrayInputStream(packet),
             tunOutput = output,
             evaluateDomain = useCase(setOf("doubleclick.net")),
-            upstreamDns = InetAddress.getByName("127.0.0.1"),
-            protectSocket = { true },
+            upstream = { null },
         ).run()
 
         assertTrue(output.toByteArray().isEmpty())
@@ -137,13 +149,162 @@ class DnsFilterTunnelTest {
             ),
             tunOutput = ByteArrayOutputStream(),
             evaluateDomain = useCase(setOf("doubleclick.net")),
-            upstreamDns = InetAddress.getByName("127.0.0.1"),
-            protectSocket = { true },
+            upstream = { null },
             onStats = { lastStats = it },
         ).run()
 
         // La segunda consulta cae dentro de la ventana de agrupacion: el cierre debe volcarla.
         assertEquals(FilterStats(queriesInspected = 2, queriesBlocked = 2), lastStats)
+    }
+
+    /** Resolutor falso en 127.0.0.1: por cada consulta envia los mensajes que devuelva [replies]. */
+    private class FakeDns(private val replies: (ByteArray) -> List<ByteArray>) : Closeable {
+        private val loopback = InetAddress.getByName("127.0.0.1")
+        private val server = DatagramSocket(0, loopback)
+        val received = AtomicInteger()
+        val opened = CopyOnWriteArrayList<DatagramSocket>()
+
+        init {
+            thread(isDaemon = true) {
+                val buffer = ByteArray(4096)
+                runCatching {
+                    while (true) {
+                        val incoming = DatagramPacket(buffer, buffer.size)
+                        server.receive(incoming)
+                        received.incrementAndGet()
+                        for (reply in replies(buffer.copyOf(incoming.length))) {
+                            server.send(DatagramPacket(reply, reply.size, incoming.socketAddress))
+                        }
+                    }
+                }
+            }
+        }
+
+        val sockets = UpstreamSockets {
+            DatagramSocket().also {
+                it.connect(loopback, server.localPort)
+                opened += it
+            }
+        }
+
+        override fun close() = server.close()
+    }
+
+    /** Respuesta minima: la propia consulta con el bit QR activado y una marca al final. */
+    private fun answer(query: ByteArray, mark: Int): ByteArray =
+        query.copyOf(query.size + 1).also {
+            it[2] = (it[2].toInt() or 0x80).toByte()
+            it[query.size] = mark.toByte()
+        }
+
+    private suspend fun tunnel(
+        input: InputStream,
+        output: OutputStream,
+        upstream: UpstreamSockets,
+        timeoutMs: Int,
+    ) = DnsFilterTunnel(
+        tunInput = input,
+        tunOutput = output,
+        evaluateDomain = useCase(emptySet()),
+        upstream = upstream,
+        upstreamTimeoutMs = timeoutMs,
+    )
+
+    @Test
+    fun `una respuesta valida del resolutor se entrega al cliente`() = runBlocking {
+        val output = ByteArrayOutputStream()
+
+        FakeDns { listOf(answer(it, 7)) }.use { dns ->
+            tunnel(PacketInputStream(queryPacket("music.youtube.com")), output, dns.sockets, 2_000).run()
+        }
+
+        val reply = requireNotNull(Ipv4UdpCodec.parse(output.toByteArray()))
+        assertEquals(dnsAddress, reply.sourceAddress)
+        assertEquals(51234, reply.destinationPort)
+        assertArrayEquals(answer(DnsTestFixtures.query("music.youtube.com"), 7), reply.payload)
+    }
+
+    @Test
+    fun `una respuesta con otro ID se ignora y despues se entrega la buena`() = runBlocking {
+        val output = ByteArrayOutputStream()
+        val forged: (ByteArray) -> ByteArray = { query ->
+            answer(query, 1).also { it[0] = (it[0] + 1).toByte() }
+        }
+
+        FakeDns { listOf(forged(it), answer(it, 2)) }.use { dns ->
+            tunnel(PacketInputStream(queryPacket("music.youtube.com")), output, dns.sockets, 2_000).run()
+        }
+
+        val reply = requireNotNull(Ipv4UdpCodec.parse(output.toByteArray()))
+        assertArrayEquals(answer(DnsTestFixtures.query("music.youtube.com"), 2), reply.payload)
+    }
+
+    @Test
+    fun `las respuestas ajenas no alargan el plazo total`() = runBlocking {
+        val output = ByteArrayOutputStream()
+        val stop = AtomicBoolean()
+        val server = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val noise = thread(isDaemon = true) {
+            runCatching {
+                val incoming = DatagramPacket(ByteArray(4096), 4096)
+                server.receive(incoming)
+                // Ruido continuo: si cada paquete reiniciara el plazo, el tunel no terminaria.
+                val junk = ByteArray(12)
+                val end = System.nanoTime() + 3_000_000_000L
+                while (!stop.get() && System.nanoTime() < end) {
+                    server.send(DatagramPacket(junk, junk.size, incoming.socketAddress))
+                    Thread.sleep(20)
+                }
+            }
+        }
+        val sockets = UpstreamSockets {
+            DatagramSocket().also { it.connect(server.localSocketAddress) }
+        }
+
+        val started = System.nanoTime()
+        tunnel(PacketInputStream(queryPacket("music.youtube.com")), output, sockets, 300).run()
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        stop.set(true)
+        noise.join()
+        server.close()
+
+        assertTrue(output.toByteArray().isEmpty())
+        assertTrue("tardo $elapsedMs ms", elapsedMs < 2_000)
+    }
+
+    @Test
+    fun `sin red la consulta no se responde ni falla`() = runBlocking {
+        val output = ByteArrayOutputStream()
+
+        tunnel(PacketInputStream(queryPacket("music.youtube.com")), output, { null }, 2_000).run()
+
+        assertTrue(output.toByteArray().isEmpty())
+    }
+
+    @Test
+    fun `no se reenvian mas de 64 consultas a la vez`() = runBlocking {
+        val packets = Array(80) { queryPacket("host$it.youtube.com") }
+
+        FakeDns { emptyList() }.use { dns ->
+            tunnel(PacketInputStream(*packets), ByteArrayOutputStream(), dns.sockets, 1_000).run()
+
+            assertEquals(64, dns.opened.size)
+            assertEquals(64, dns.received.get())
+        }
+    }
+
+    @Test
+    fun `al cancelar no se espera al plazo del resolutor`() = runBlocking {
+        FakeDns { emptyList() }.use { dns ->
+            val input = PacketInputStream(queryPacket("music.youtube.com"))
+            val tunnel = tunnel(input, ByteArrayOutputStream(), dns.sockets, 4_000)
+            val job = launch(Dispatchers.Default) { tunnel.run() }
+            withTimeout(2_000) { while (dns.received.get() == 0) delay(10) }
+
+            withTimeout(1_500) { job.cancelAndJoin() }
+
+            assertTrue(dns.opened.single().isClosed)
+        }
     }
 
     @Test

@@ -14,6 +14,7 @@ object DnsMessage {
     private const val FLAG_RA = 0x0080
     private const val RCODE_NO_ERROR = 0
     private const val RCODE_NXDOMAIN = 3
+    private const val RCODE_MASK = 0x000F
     private const val DEFAULT_TTL = 60
 
     /** Devuelve la primera pregunta, o `null` si el mensaje no es una consulta valida. */
@@ -48,6 +49,29 @@ object DnsMessage {
             dnsClass = payload.readUShort(offset + 2),
             endOffset = offset + 4,
         )
+    }
+
+    /**
+     * Indica si los primeros [length] bytes de [response] contestan a [query]: mismo ID, bit QR y
+     * la misma pregunta (el nombre sin distinguir mayusculas). Se admite un error sin pregunta.
+     * Si la pregunta de [query] no se puede leer, bastan el ID y el bit QR.
+     */
+    fun isResponseTo(query: ByteArray, response: ByteArray, length: Int): Boolean {
+        if (query.size < HEADER_SIZE || length < HEADER_SIZE || length > response.size) return false
+        if (response.readUShort(0) != query.readUShort(0)) return false
+        val flags = response.readUShort(2)
+        if (flags and FLAG_QR == 0) return false
+
+        val question = parseQuestion(query) ?: return true
+        val questions = response.readUShort(4)
+        if (questions == 0) return flags and RCODE_MASK != RCODE_NO_ERROR
+        if (questions != 1 || length < question.endOffset) return false
+
+        // Tipo y clase (los 4 ultimos bytes) se comparan tal cual.
+        val nameEnd = question.endOffset - 4
+        // Las longitudes de etiqueta (< 64) no se ven afectadas al pasar ASCII a minusculas.
+        return (HEADER_SIZE until nameEnd).all { query[it].asciiLower() == response[it].asciiLower() } &&
+            (nameEnd until question.endOffset).all { query[it] == response[it] }
     }
 
     /**
@@ -88,6 +112,11 @@ object DnsMessage {
             response[o] = 0; response[o + 1] = 0; response[o + 2] = 0; response[o + 3] = 0
         }
         return response
+    }
+
+    private fun Byte.asciiLower(): Int {
+        val code = toInt() and 0xFF
+        return if (code in 'A'.code..'Z'.code) code + 32 else code
     }
 
     private fun ByteArray.readUShort(offset: Int): Int =
