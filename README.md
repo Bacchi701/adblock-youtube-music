@@ -139,7 +139,7 @@ La release se firma con una clave propia que **no** está en el repositorio. Su 
 leen de `local.properties` (ignorado por git):
 
 ```properties
-release.storeFile=C:/Users/<usuario>/.android/bloqueador-release.jks
+release.storeFile=C:/Users/<usuario>/.android/bloqueador-release-2026.jks
 release.storePassword=...
 release.keyAlias=bloqueador
 release.keyPassword=...

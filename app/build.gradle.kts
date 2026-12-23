@@ -21,8 +21,8 @@ android {
         applicationId = "com.adblocker.ytmusic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Extiende AndroidJUnitRunner: las pruebas instrumentadas normales siguen funcionando.
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         // El emulador no da cifras estables; se permite medir en el a cambio de leerlas
