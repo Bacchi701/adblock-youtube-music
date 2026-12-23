@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -14,7 +13,9 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.adblocker.ytmusic"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.adblocker.ytmusic"
@@ -67,6 +68,8 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
+            // Paquete propio: se instala junto a la app firmada sin tocarla ni borrar su sesion.
+            applicationIdSuffix = ".benchmark"
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = false
@@ -83,16 +86,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
 
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Ficheros de las bibliotecas que la app no lee en ejecucion.
+        resources.excludes += listOf(
+            "/META-INF/{AL2.0,LGPL2.1}",
+            "/META-INF/**/LICENSE.txt",
+            "/META-INF/*.version",
+            "/kotlin/**",
+            "/DebugProbesKt.bin",
+        )
     }
 
     testOptions {

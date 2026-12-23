@@ -39,7 +39,7 @@ class StartupBenchmark {
     }
 
     private companion object {
-        const val TARGET_PACKAGE = "com.adblocker.ytmusic"
+        const val TARGET_PACKAGE = "com.adblocker.ytmusic.benchmark"
         const val ITERATIONS = 10
         const val UI_TIMEOUT_MS = 5_000L
     }
