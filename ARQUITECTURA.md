@@ -68,3 +68,14 @@ perfil. "Antes" es el commit `e944a55`.
 - El APK crece por las versiones nuevas de las bibliotecas.
 - Con la página ya en reposo se comprobó que "reproducir" y "siguiente" funcionan desde los mandos del
   sistema.
+
+## Bloqueo para todo el teléfono, comprobado en el celular
+
+- Con Wi-Fi responde `127.0.0.1` a los rastreadores y deja pasar lo demás: más de 700 consultas seguidas
+  sin fallos.
+- Al apagar el Wi-Fi unos 50 segundos y volver a encenderlo, se recupera en la primera consulta.
+- Se apaga en menos de un segundo y vuelve a filtrar al encenderlo de nuevo.
+
+**Pendiente:** el paso de Wi-Fi a datos móviles con conexión real. El teléfono de pruebas no tenía saldo de
+datos, así que ese cambio solo está cubierto por las pruebas automáticas de `UpstreamNetworks`, que
+comprueban la elección de red y no el cambio en sí.
