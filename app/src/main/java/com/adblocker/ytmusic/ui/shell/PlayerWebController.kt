@@ -7,11 +7,13 @@ import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.adblocker.ytmusic.data.web.BackgroundPlaybackWebView
 import com.adblocker.ytmusic.data.web.HookScript
 import com.adblocker.ytmusic.data.web.PlayerPageEvents
 import com.adblocker.ytmusic.data.web.PlayerWebViewFactory
 import com.adblocker.ytmusic.domain.navigation.YtmTab
 import com.adblocker.ytmusic.domain.player.PlayerCommand
+import com.adblocker.ytmusic.domain.player.needsAwakePage
 import com.adblocker.ytmusic.domain.usecase.EvaluateDomainUseCase
 import com.adblocker.ytmusic.domain.usecase.FilterPlayerResponseUseCase
 
@@ -29,17 +31,29 @@ class PlayerWebController(
 ) {
 
     /** Estado de Compose: al recrearse, la pantalla monta el WebView nuevo. */
-    var webView: WebView? by mutableStateOf(null)
+    var webView: BackgroundPlaybackWebView? by mutableStateOf(null)
         private set
 
     val canGoBack: Boolean get() = webView?.canGoBack() == true
 
     val historyIndex: Int get() = webView?.copyBackForwardList()?.currentIndex ?: 0
 
+    /** Se recuerda aqui para que un WebView recreado en segundo plano nazca con el mismo estado. */
+    private var keepAwake = true
+
+    /** Con `false`, la pagina oculta deja de fingirse visible y Chromium la frena. */
+    fun setKeepAwake(awake: Boolean) {
+        keepAwake = awake
+        webView?.keepAwake = awake
+    }
+
     fun start() {
         if (webView != null) return
         webView = PlayerWebViewFactory.create(context, filterPlayer, evaluateDomain, events)
-            .also { it.loadUrl(PlayerWebViewFactory.START_URL) }
+            .also {
+                it.keepAwake = keepAwake
+                it.loadUrl(PlayerWebViewFactory.START_URL)
+            }
     }
 
     /** Solo se descarta el WebView que murio; un aviso tardio de uno viejo no hace nada. */
@@ -96,6 +110,8 @@ class PlayerWebController(
 
     fun execute(command: PlayerCommand) {
         val web = webView ?: return
+        // Antes que la orden: una pagina que se cree oculta podria no arrancar el audio.
+        if (command.needsAwakePage) setKeepAwake(true)
         val call = when (command) {
             PlayerCommand.Play -> "play()"
             PlayerCommand.Pause, PlayerCommand.Stop -> "pause()"

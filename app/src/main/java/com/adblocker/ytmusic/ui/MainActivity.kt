@@ -31,6 +31,7 @@ import com.adblocker.ytmusic.domain.navigation.BackAction
 import com.adblocker.ytmusic.domain.navigation.BackNavigator
 import com.adblocker.ytmusic.domain.navigation.YtmTab
 import com.adblocker.ytmusic.domain.player.PlaybackMetadata
+import com.adblocker.ytmusic.domain.player.pageAwake
 import com.adblocker.ytmusic.service.PlaybackService
 import com.adblocker.ytmusic.ui.blocker.BlockerSheet
 import com.adblocker.ytmusic.ui.shell.PlayerWebController
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 launch { coordinator.commands.collect(controller::execute) }
+                launch { coordinator.pageAwake().collect(controller::setKeepAwake) }
                 launch { coordinator.metadata.collect { if (it.isPlaying) ensurePlaybackService() } }
             }
         }

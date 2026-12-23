@@ -50,7 +50,7 @@ object PlayerWebViewFactory {
         filterPlayer: FilterPlayerResponseUseCase,
         evaluateDomain: EvaluateDomainUseCase,
         events: PlayerPageEvents,
-    ): WebView {
+    ): BackgroundPlaybackWebView {
         val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val interceptor = RequestInterceptor(filterPlayer, evaluateDomain)
         configureServiceWorkers(interceptor)
