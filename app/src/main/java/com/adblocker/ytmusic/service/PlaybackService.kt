@@ -23,12 +23,11 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.adblocker.ytmusic.R
 import com.adblocker.ytmusic.data.media.ArtworkLoader
-import com.adblocker.ytmusic.di.ServiceLocator
+import com.adblocker.ytmusic.di.appContainer
 import com.adblocker.ytmusic.domain.player.PlaybackCoordinator
 import com.adblocker.ytmusic.domain.player.PlaybackMetadata
 import com.adblocker.ytmusic.domain.player.PlaybackUpdatePolicy
 import com.adblocker.ytmusic.domain.player.PlayerCommand
-import com.adblocker.ytmusic.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,7 +70,7 @@ class PlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        coordinator = ServiceLocator.playbackCoordinator()
+        coordinator = appContainer.playbackCoordinator
         ensureChannel(this)
         session = MediaSession(this, TAG).apply {
             setCallback(SessionCallback(coordinator))
@@ -329,7 +328,7 @@ class PlaybackService : Service() {
         private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            launchIntent(context).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 

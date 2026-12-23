@@ -1,4 +1,4 @@
-package com.adblocker.ytmusic.ui
+package com.adblocker.ytmusic.domain.filter
 
 import com.adblocker.ytmusic.domain.model.FilterStats
 import kotlinx.coroutines.flow.StateFlow

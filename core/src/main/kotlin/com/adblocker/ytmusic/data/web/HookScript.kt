@@ -1,6 +1,5 @@
 package com.adblocker.ytmusic.data.web
 
-import android.content.res.AssetManager
 import com.adblocker.ytmusic.core.json.JsonValue
 import com.adblocker.ytmusic.core.json.MiniJson
 
@@ -26,10 +25,14 @@ object HookScript {
     /** Nombre del objeto de mandos que Kotlin usa con `evaluateJavascript`. */
     const val CONTROL_OBJECT = "__nativeShell"
 
-    fun load(assets: AssetManager, config: HookConfig): String = build(
-        prune = assets.read(PRUNE_ASSET),
-        hook = assets.read(HOOK_ASSET),
-        shell = assets.read(SHELL_ASSET),
+    /** Nombre neutro del puente: la pagina lo ve como `window.NativeShell`. */
+    const val BRIDGE_NAME = "NativeShell"
+
+    /** [readAsset] recibe la ruta del asset: asi este modulo no depende de Android. */
+    fun load(config: HookConfig, readAsset: (String) -> String): String = build(
+        prune = readAsset(PRUNE_ASSET),
+        hook = readAsset(HOOK_ASSET),
+        shell = readAsset(SHELL_ASSET),
         config = config,
     )
 
@@ -55,7 +58,4 @@ object HookScript {
             ),
         ),
     )
-
-    private fun AssetManager.read(path: String): String =
-        open(path).bufferedReader().use { it.readText() }
 }

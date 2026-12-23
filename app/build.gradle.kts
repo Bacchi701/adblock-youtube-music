@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -14,14 +13,16 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.adblocker.ytmusic"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.adblocker.ytmusic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Extiende AndroidJUnitRunner: las pruebas instrumentadas normales siguen funcionando.
         testInstrumentationRunner = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
         // El emulador no da cifras estables; se permite medir en el a cambio de leerlas
@@ -67,6 +68,8 @@ android {
          */
         create("benchmark") {
             initWith(getByName("release"))
+            // Paquete propio: se instala junto a la app firmada sin tocarla ni borrar su sesion.
+            applicationIdSuffix = ".benchmark"
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = false
@@ -83,16 +86,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
 
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // Ficheros de las bibliotecas que la app no lee en ejecucion.
+        resources.excludes += listOf(
+            "/META-INF/{AL2.0,LGPL2.1}",
+            "/META-INF/**/LICENSE.txt",
+            "/META-INF/*.version",
+            "/kotlin/**",
+            "/DebugProbesKt.bin",
+        )
     }
 
     testOptions {
@@ -101,6 +107,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

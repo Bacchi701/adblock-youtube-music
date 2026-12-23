@@ -50,19 +50,18 @@ object PlayerWebViewFactory {
         filterPlayer: FilterPlayerResponseUseCase,
         evaluateDomain: EvaluateDomainUseCase,
         events: PlayerPageEvents,
-    ): WebView {
+    ): BackgroundPlaybackWebView {
         val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val interceptor = RequestInterceptor(filterPlayer, evaluateDomain)
         configureServiceWorkers(interceptor)
         val script = HookScript.load(
-            context.assets,
             HookConfig(
                 adKeys = filterPlayer.adKeys,
                 protectedKeys = filterPlayer.protectedKeys,
-                bridgeName = PlayerBridge.NAME,
+                bridgeName = HookScript.BRIDGE_NAME,
                 debug = debuggable,
             ),
-        )
+        ) { path -> context.assets.open(path).bufferedReader().use { it.readText() } }
         val origins = setOf(BridgeMessage.ORIGIN)
 
         return BackgroundPlaybackWebView(context).apply {
@@ -77,7 +76,7 @@ object PlayerWebViewFactory {
             applySettings(settings)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
 
-            WebViewCompat.addWebMessageListener(this, PlayerBridge.NAME, origins, PlayerBridge(events::onBridgeMessage))
+            WebViewCompat.addWebMessageListener(this, HookScript.BRIDGE_NAME, origins, PlayerBridge(events::onBridgeMessage))
             WebViewCompat.addDocumentStartJavaScript(this, script, origins)
             webViewClient = PlayerWebViewClient(interceptor, events)
             webChromeClient = PlayerChromeClient(events, logConsole = debuggable)

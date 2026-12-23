@@ -30,9 +30,4 @@ class PlayerBridge(
         // Un fallo de quien escucha no debe propagarse al WebView.
         runCatching { onMessage(parsed) }
     }
-
-    companion object {
-        /** Nombre neutro: la pagina lo ve como `window.NativeShell`. */
-        const val NAME = "NativeShell"
-    }
 }

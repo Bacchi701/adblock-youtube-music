@@ -14,7 +14,7 @@ class HookScriptTest {
     private val config = HookConfig(
         adKeys = PlayerResponseFilter.DEFAULT_AD_KEYS,
         protectedKeys = PlayerResponseFilter.DEFAULT_PROTECTED_KEYS,
-        bridgeName = PlayerBridge.NAME,
+        bridgeName = HookScript.BRIDGE_NAME,
         debug = false,
     )
 
@@ -69,6 +69,6 @@ class HookScriptTest {
 
         assertTrue("AdBlockBridge" !in all)
         assertTrue("__adBlock" !in all)
-        assertTrue("AdBlock" !in PlayerBridge.NAME && "AdBlock" !in HookScript.CONTROL_OBJECT)
+        assertTrue("AdBlock" !in HookScript.BRIDGE_NAME && "AdBlock" !in HookScript.CONTROL_OBJECT)
     }
 }

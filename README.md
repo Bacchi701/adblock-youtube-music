@@ -20,29 +20,25 @@ terceros (solo bibliotecas AndroidX de Google).
 
 ## Estructura
 
+El porqué de cada decisión está en [ARQUITECTURA.md](ARQUITECTURA.md).
+
 ```
-app/src/main/
-├── assets/js/
-│   ├── json_prune.js      poda de anuncios del playerResponse (corre en la página)
-│   ├── player_hook.js     fetch/XHR, sustituto de navigator.mediaSession, mandos multimedia
-│   └── ytm_shell.js       navegación de la barra, búsqueda, CSS y estado de la página
-└── java/com/adblocker/ytmusic/
+core/                      Kotlin puro, sin Android: toda la lógica, probada con JUnit
+└── com/adblocker/ytmusic/
     ├── core/json/         MiniJson: parser y serializador JSON propio (sin librerías)
-    ├── domain/            Kotlin puro, probado con JUnit
-    │   ├── navigation/    pestañas (YtmTab), orden de atrás (BackNavigator, TabHistory)
-    │   ├── player/        filtros del reproductor, telemetría, carátula, metadatos
-    │   ├── web/           NavigationPolicy y UrlParts: qué se carga dentro y qué no
-    │   └── filter/, usecase/, model/, repository/, network/
-    ├── data/
-    │   ├── web/           WebView: fábrica, clientes, interceptor, puente y script inyectado
-    │   ├── media/         descarga segura de la carátula
-    │   ├── blocklist/, dns/, net/
+    ├── domain/            filtros, navegación, estado de reproducción, casos de uso
+    └── data/              DNS (DnsFilterTunnel, DnsMessage), IPv4/UDP, listas, mensajes de la página
+
+app/                       Android
+├── assets/js/             scripts que se inyectan en la página (json_prune, player_hook, ytm_shell)
+├── assets/blocklists/     listas locales de dominios
+└── com/adblocker/ytmusic/
+    ├── ui/                pantallas Compose y ViewModels
+    ├── data/              WebView, carátula, assets y red del sistema
     ├── service/           PlaybackService (MediaSession) y el VpnService opcional
-    ├── ui/
-    │   ├── MainActivity   única pantalla
-    │   ├── shell/         YtmShell, YtmBottomBar, ShellViewModel, PlayerWebController
-    │   └── blocker/       hoja "Bloqueador"
-    └── di/ServiceLocator  inyección manual (prohibidas las librerías de DI)
+    └── di/AppContainer    inyección manual
+
+macrobenchmark/            mide el arranque y genera el Baseline Profile
 ```
 
 ## Cómo se quitan los anuncios
@@ -103,7 +99,9 @@ Invariantes que evitan romper la reproducción, cubiertos por pruebas:
   cambia la canción o el play/pausa (antes, cada 5 s), y el sistema extrapola la posición.
 - **El WebView no se redimensiona en cada fotograma:** la barra aparece y desaparece de golpe y el
   teclado se aplica con su tamaño final.
-- **Release con R8** (la variante debug no se optimiza ni se compila de antemano).
+- **La página descansa en pausa:** solo se mantiene activa en segundo plano mientras suena música o en los
+  30 s siguientes. En pausa, el uso de CPU baja unas diez veces (medidas en ARQUITECTURA.md).
+- **Release con R8 y Baseline Profile** (la variante debug no se optimiza ni se compila de antemano).
 
 ## Filtro DNS para todo el teléfono (opcional)
 
@@ -111,13 +109,16 @@ Invariantes que evitan romper la reproducción, cubiertos por pruebas:
 al túnel. Si el dominio consultado está en las listas, se responde en el dispositivo
 (`A -> 0.0.0.0`, `AAAA -> NODATA`, resto `-> NXDOMAIN`); si no, se reenvía al DNS del sistema.
 
+El servidor es siempre el de la red física en uso y se actualiza al pasar de Wi-Fi a datos. Solo se aceptan
+respuestas de ese servidor que correspondan a la consulta enviada.
+
 Con el **DNS privado en modo estricto** (DoT con hostname fijado) las consultas van cifradas por el
 puerto 853 fuera del túnel y el filtro no las ve. La app avisa en lugar de romper la conexión: el
 modo estricto no admite reserva en texto claro. YouTube Music no se ve afectado.
 
 ## Compilar e instalar
 
-Requiere JDK 17–21 (Gradle 8.13 no arranca con JDK 25).
+Requiere JDK 17 o posterior (probado con el 21) y el SDK de Android 37.1.
 
 ```bash
 gradlew.bat test
@@ -138,7 +139,7 @@ La release se firma con una clave propia que **no** está en el repositorio. Su 
 leen de `local.properties` (ignorado por git):
 
 ```properties
-release.storeFile=C:/Users/<usuario>/.android/bloqueador-release.jks
+release.storeFile=C:/Users/<usuario>/.android/bloqueador-release-2026.jks
 release.storePassword=...
 release.keyAlias=bloqueador
 release.keyPassword=...
@@ -146,6 +147,19 @@ release.keyPassword=...
 
 Guarda una copia de la clave y de la contraseña: sin ellas no se puede actualizar la app instalada
 (habría que desinstalarla y volver a iniciar sesión). Sin esas propiedades la release sale sin firmar.
+
+### Regenerar el Baseline Profile
+
+Hace falta un teléfono con Android 13 o posterior conectado por USB. La copia de medición se instala como
+`com.adblocker.ytmusic.benchmark` y no toca la app firmada.
+
+```bash
+gradlew.bat :macrobenchmark:connectedBenchmarkAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.adblocker.ytmusic.macrobenchmark.BaselineProfileGenerator
+```
+
+Los resultados quedan en `macrobenchmark/build/outputs/connected_android_test_additional_output`:
+`..._startup-startup-prof.txt` se copia a `app/src/main/baselineProfiles/startup-prof.txt`, y la unión de ese
+fichero con `..._navigation-baseline-prof.txt`, a `app/src/main/baseline-prof.txt`.
 
 ## Alcance real
 

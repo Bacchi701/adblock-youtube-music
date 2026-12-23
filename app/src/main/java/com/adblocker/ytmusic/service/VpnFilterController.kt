@@ -2,7 +2,7 @@ package com.adblocker.ytmusic.service
 
 import android.content.Context
 import com.adblocker.ytmusic.domain.model.FilterStats
-import com.adblocker.ytmusic.ui.FilterController
+import com.adblocker.ytmusic.domain.filter.FilterController
 import kotlinx.coroutines.flow.StateFlow
 
 /** Implementacion real del puerto: habla con [AdBlockVpnService]. */

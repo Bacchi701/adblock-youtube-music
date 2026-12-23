@@ -1,17 +1,16 @@
 package com.adblocker.ytmusic.ui
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.adblocker.ytmusic.di.ServiceLocator
+import com.adblocker.ytmusic.domain.filter.FilterController
+import com.adblocker.ytmusic.di.AppContainer
 import com.adblocker.ytmusic.domain.model.FilterStats
 import com.adblocker.ytmusic.domain.model.PlayerFilterStats
 import com.adblocker.ytmusic.domain.model.PrivateDnsStatus
 import com.adblocker.ytmusic.domain.repository.BlocklistRepository
 import com.adblocker.ytmusic.domain.repository.PrivateDnsMonitor
 import com.adblocker.ytmusic.domain.usecase.FilterPlayerResponseUseCase
-import com.adblocker.ytmusic.service.VpnFilterController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,15 +76,14 @@ class FilterViewModel(
 
     fun onFilterStopped() = controller.stop()
 
-    class Factory(private val context: Context) : ViewModelProvider.Factory {
-        private val appContext = context.applicationContext
+    class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
 
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = FilterViewModel(
-            repository = ServiceLocator.blocklistRepository(appContext),
-            controller = VpnFilterController(appContext),
-            playerFilter = ServiceLocator.filterPlayerResponseUseCase(),
-            privateDnsMonitor = ServiceLocator.privateDnsMonitor(appContext),
+            repository = container.blocklistRepository,
+            controller = container.filterController,
+            playerFilter = container.filterPlayerResponse,
+            privateDnsMonitor = container.privateDnsMonitor,
         ) as T
     }
 }

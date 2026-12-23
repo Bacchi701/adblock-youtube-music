@@ -26,11 +26,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.adblocker.ytmusic.data.web.BridgeMessage
 import com.adblocker.ytmusic.data.web.PlayerPageEvents
 import com.adblocker.ytmusic.data.web.PlayerWebViewFactory
-import com.adblocker.ytmusic.di.ServiceLocator
+import com.adblocker.ytmusic.di.appContainer
 import com.adblocker.ytmusic.domain.navigation.BackAction
 import com.adblocker.ytmusic.domain.navigation.BackNavigator
 import com.adblocker.ytmusic.domain.navigation.YtmTab
 import com.adblocker.ytmusic.domain.player.PlaybackMetadata
+import com.adblocker.ytmusic.domain.player.pageAwake
 import com.adblocker.ytmusic.service.PlaybackService
 import com.adblocker.ytmusic.ui.blocker.BlockerSheet
 import com.adblocker.ytmusic.ui.shell.PlayerWebController
@@ -51,11 +52,11 @@ class MainActivity : ComponentActivity() {
     private val shellViewModel: ShellViewModel by viewModels()
 
     /** Se crea al abrir la hoja del bloqueador: el monitor de red no arranca con la app. */
-    private val filterViewModelLazy = viewModels<FilterViewModel> { FilterViewModel.Factory(this) }
+    private val filterViewModelLazy = viewModels<FilterViewModel> { FilterViewModel.Factory(appContainer) }
     private val filterViewModel: FilterViewModel by filterViewModelLazy
 
-    private val coordinator = ServiceLocator.playbackCoordinator()
-    private val filterPlayer = ServiceLocator.filterPlayerResponseUseCase()
+    private val coordinator by lazy { appContainer.playbackCoordinator }
+    private val filterPlayer by lazy { appContainer.filterPlayerResponse }
 
     private var player: PlayerWebController? = null
 
@@ -117,7 +118,7 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val evaluateDomain = ServiceLocator.evaluateDomainUseCase(applicationContext)
+        val evaluateDomain = appContainer.evaluateDomain
         val controller = PlayerWebController(
             context = this,
             filterPlayer = filterPlayer,
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 launch { coordinator.commands.collect(controller::execute) }
+                launch { coordinator.pageAwake().collect(controller::setKeepAwake) }
                 launch { coordinator.metadata.collect { if (it.isPlaying) ensurePlaybackService() } }
             }
         }
