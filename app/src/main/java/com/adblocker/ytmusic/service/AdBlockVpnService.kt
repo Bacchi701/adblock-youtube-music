@@ -8,7 +8,8 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
-import com.adblocker.ytmusic.di.ServiceLocator
+import com.adblocker.ytmusic.data.dns.DnsFilterTunnel
+import com.adblocker.ytmusic.di.appContainer
 import com.adblocker.ytmusic.domain.model.FilterStats
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -51,7 +52,7 @@ class AdBlockVpnService : VpnService() {
 
         tunnelJob = scope.launch {
             runCatching {
-                val evaluateDomain = ServiceLocator.evaluateDomainUseCase(applicationContext)
+                val evaluateDomain = appContainer.evaluateDomain
                 evaluateDomain.prepare()
                 val descriptor = establishTunnel() ?: error("VpnService.establish devolvio null")
                 tunInterface = descriptor

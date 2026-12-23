@@ -21,5 +21,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "BloqueadorAnuncios"
+include(":core")
 include(":app")
 include(":macrobenchmark")

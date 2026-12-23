@@ -5,9 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import com.adblocker.ytmusic.R
-import com.adblocker.ytmusic.ui.MainActivity
 
 /** Notificacion persistente exigida por los servicios en primer plano. */
 object FilterNotifications {
@@ -31,7 +29,7 @@ object FilterNotifications {
         val openApp = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java),
+            launchIntent(context),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return Notification.Builder(context, CHANNEL_ID)

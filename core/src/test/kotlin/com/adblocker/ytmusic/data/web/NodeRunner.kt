@@ -9,8 +9,8 @@ import java.util.concurrent.TimeUnit
  */
 object NodeRunner {
 
-    /** Assets de la app, relativos al modulo: Gradle ejecuta las pruebas desde `app/`. */
-    val ASSETS_DIR = File("src/main/assets")
+    /** Assets de la app, relativos al modulo: Gradle ejecuta las pruebas desde `core/`. */
+    val ASSETS_DIR = File("../app/src/main/assets")
 
     val isAvailable: Boolean by lazy {
         runCatching {

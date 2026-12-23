@@ -1,6 +1,5 @@
-package com.adblocker.ytmusic.service
+package com.adblocker.ytmusic.data.dns
 
-import com.adblocker.ytmusic.data.dns.DnsMessage
 import com.adblocker.ytmusic.data.net.Ipv4UdpCodec
 import com.adblocker.ytmusic.data.net.Ipv4UdpDatagram
 import com.adblocker.ytmusic.domain.model.FilterStats
